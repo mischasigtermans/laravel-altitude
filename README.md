@@ -27,10 +27,11 @@ On Claude Code 2.1.275 or later you can do it in one step from a session: `/plug
 **Amp**
 
 ```bash
-amp plugins add --auto-update https://raw.githubusercontent.com/mischasigtermans/laravel-altitude/main/plugins/amp/altitude.ts
+mkdir -p ~/.config/amp/plugins
+curl -fsSL https://raw.githubusercontent.com/mischasigtermans/laravel-altitude/main/plugins/amp/altitude.ts -o ~/.config/amp/plugins/altitude.ts
 ```
 
-That installs the plugin on this machine. To get it in every thread, including orbs, put `altitude.ts` in your personal or workspace plugins repository (`amp plugins repositories` lists them).
+The plugin is one file, so installing it means putting that file where Amp loads plugins. The commands above install it on this machine; run them again to update. To get it in every thread, including orbs, commit `altitude.ts` to your personal or workspace plugins repository (`amp plugins repositories` lists them). Amp's `amp plugins add` only takes plugins hosted on ampcode.com for now.
 
 ## What the hooks do
 
