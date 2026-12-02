@@ -1,0 +1,12 @@
+{
+  "name": "altitude",
+  "description": "Altitude's plugins. The skills come from Altitude's MCP server; these plugins hold what a server can't: hooks and agents.",
+  "owner": { "name": "Mischa Sigtermans" },
+  "plugins": [
+    {
+      "name": "altitude",
+      "source": "./plugins/claude-code",
+      "description": "Hooks and review agents for Claude Code."
+    }
+  ]
+}

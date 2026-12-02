@@ -1,0 +1,4 @@
+#!/bin/sh
+# Hooks fire in every repo the plugin is enabled in, so a missing interpreter is a no-op, never an error.
+command -v python3 >/dev/null 2>&1 || exit 0
+exec python3 "$(dirname "$0")/$1.py"

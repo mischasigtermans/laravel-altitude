@@ -1,9 +1,2 @@
-/vendor/
-composer.lock
-.phpunit.cache
-.phpunit.result.cache
-phpunit.xml
-.idea/
 .DS_Store
-.claude/
-.ai/
+.idea/
