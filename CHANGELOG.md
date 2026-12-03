@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.2.1] - Unreleased
+
+### Added
+- A notice after `boost:install` and `boost:update` that Altitude has moved to a hosted MCP server with plugins for Claude Code and Amp, and that this package gets no more updates. It gives the command to remove the package and the server's address.
+
 ## [0.2.0] - 2026-03-23
 
 ### Added

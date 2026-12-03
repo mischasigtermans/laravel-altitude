@@ -22,11 +22,40 @@ class AltitudeServiceProvider extends ServiceProvider
         if ($this->app->runningInConsole()) {
             $this->commands([SyncCommand::class]);
 
+            $this->registerUpgradeNotice();
+
             if (config('altitude.auto_sync')) {
                 $this->registerBoostHook();
                 $this->syncOnFirstInstall();
             }
         }
+    }
+
+    private function registerUpgradeNotice(): void
+    {
+        Event::listen(CommandFinished::class, function (CommandFinished $event) {
+            if (in_array($event->command, ['boost:install', 'boost:update'])) {
+                $event->output->writeln(self::upgradeNotice());
+            }
+        });
+    }
+
+    /**
+     * @return list<string>
+     */
+    public static function upgradeNotice(): array
+    {
+        return [
+            '',
+            '  Altitude has moved: it is now a hosted MCP server with plugins for Claude Code and Amp,',
+            '  and this package gets no more updates. Remove it with:',
+            '',
+            '    composer remove --dev mischasigtermans/laravel-altitude',
+            '',
+            '  Then connect https://altitudemcp.com/connect. The agents and commands it synced',
+            '  into .claude/ stay until you delete them.',
+            '',
+        ];
     }
 
     private function registerBoostHook(): void

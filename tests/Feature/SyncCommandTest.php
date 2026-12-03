@@ -1,6 +1,9 @@
 <?php
 
+use Illuminate\Console\Events\CommandFinished;
 use Illuminate\Support\Facades\File;
+use Symfony\Component\Console\Input\ArrayInput;
+use Symfony\Component\Console\Output\BufferedOutput;
 
 beforeEach(function () {
     File::deleteDirectory(base_path('.claude'));
@@ -104,4 +107,23 @@ it('does not sync package-specific agents when package is not installed', functi
     } else {
         File::delete($lockPath);
     }
+});
+
+it('tells users Altitude has moved after a Boost run', function () {
+    $output = new BufferedOutput;
+
+    event(new CommandFinished('boost:update', new ArrayInput([]), $output, 0));
+
+    expect($output->fetch())
+        ->toContain('Altitude has moved')
+        ->toContain('composer remove --dev mischasigtermans/laravel-altitude')
+        ->toContain('https://altitudemcp.com/connect');
+});
+
+it('stays quiet after other commands', function () {
+    $output = new BufferedOutput;
+
+    event(new CommandFinished('migrate', new ArrayInput([]), $output, 0));
+
+    expect($output->fetch())->toBe('');
 });
