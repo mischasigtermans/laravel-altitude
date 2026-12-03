@@ -2,7 +2,7 @@
   "name": "altitude",
   "description": "Altitude's hooks and review agents for Claude Code: refuses commands that sweep in other work or skip git hooks, guards lint config, hands over the UI bar before the first UI edit, runs the project's Pint and PHPStan, and loads the working rules and USER.md. The skills come from Altitude's MCP server.",
   "author": { "name": "Mischa Sigtermans" },
-  "homepage": "https://altitude.laravel.cloud",
+  "homepage": "https://altitudemcp.com",
   "repository": "https://github.com/mischasigtermans/altitude-marketplace",
   "license": "MIT",
   "keywords": ["workflow", "hooks", "laravel", "code-review", "guard"]
