@@ -52,7 +52,7 @@ class AltitudeServiceProvider extends ServiceProvider
             '',
             '    composer remove --dev mischasigtermans/laravel-altitude',
             '',
-            '  Then connect https://altitude.laravel.cloud/mcp. The agents and commands it synced',
+            '  Then connect https://altitudemcp.com/connect. The agents and commands it synced',
             '  into .claude/ stay until you delete them.',
             '',
         ];

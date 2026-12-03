@@ -117,7 +117,7 @@ it('tells users Altitude has moved after a Boost run', function () {
     expect($output->fetch())
         ->toContain('Altitude has moved')
         ->toContain('composer remove --dev mischasigtermans/laravel-altitude')
-        ->toContain('https://altitude.laravel.cloud/mcp');
+        ->toContain('https://altitudemcp.com/connect');
 });
 
 it('stays quiet after other commands', function () {
