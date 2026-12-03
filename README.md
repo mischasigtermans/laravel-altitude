@@ -1,5 +1,7 @@
 # Altitude
 
+**Altitude 1.0 starts a new era.** Up to 0.2, Altitude was a Composer package that copied Claude Code agents and commands into Laravel apps. 1.0 is a hosted MCP server: one address gives your coding agent Altitude's skills and working rules, in Claude Code, Amp and any client that speaks MCP. This repository now holds the plugins that go with it. On 0.2? See [Coming from 0.2](#coming-from-02).
+
 Altitude gives your coding agent one way of working: build a way to check each change, run that check, and call the work done only after it passes. The skills come over MCP from one address behind a free login. Your account holds the personal layer: USER (how you work), VOICE (how you write) and settings such as how your work ships.
 
 This repository is Altitude's plugin marketplace. A server can't refuse a command or run a check on your machine, so each client also gets a small plugin with the hooks.
@@ -18,17 +20,17 @@ The first time, your client opens a browser so you can log in. An account is fre
 **Claude Code**
 
 ```bash
-claude plugin marketplace add mischasigtermans/laravel-altitude
+claude plugin marketplace add mischasigtermans/altitude-marketplace
 claude plugin install altitude@altitude
 ```
 
-On Claude Code 2.1.275 or later you can do it in one step from a session: `/plugin install altitude --marketplace mischasigtermans/laravel-altitude`. Claude Code doesn't update a plugin from a third-party marketplace by itself. Turn on auto-update for `altitude` under **Marketplaces** in `/plugin`, or run `claude plugin update altitude@altitude`.
+On Claude Code 2.1.275 or later you can do it in one step from a session: `/plugin install altitude --marketplace mischasigtermans/altitude-marketplace`. Claude Code doesn't update a plugin from a third-party marketplace by itself. Turn on auto-update for `altitude` under **Marketplaces** in `/plugin`, or run `claude plugin update altitude@altitude`.
 
 **Amp**
 
 ```bash
 mkdir -p ~/.config/amp/plugins
-curl -fsSL https://raw.githubusercontent.com/mischasigtermans/laravel-altitude/main/plugins/amp/altitude.ts -o ~/.config/amp/plugins/altitude.ts
+curl -fsSL https://raw.githubusercontent.com/mischasigtermans/altitude-marketplace/main/plugins/amp/altitude.ts -o ~/.config/amp/plugins/altitude.ts
 ```
 
 The plugin is one file, so installing it means putting that file where Amp loads plugins. The commands above install it on this machine; run them again to update. To get it in every thread, including orbs, commit `altitude.ts` to your personal or workspace plugins repository (`amp plugins repositories` lists them). Amp's `amp plugins add` only takes plugins hosted on ampcode.com for now.
@@ -70,9 +72,9 @@ plugins/amp/altitude.ts           the Amp plugin, one file
 
 Plugins for more clients go under `plugins/<client>/`. The files are published from Altitude's main repository, where the tests run, so changes go there and not into this repository.
 
-## Coming from the Composer package
+## Coming from 0.2
 
-Up to 0.2, this repository was the Composer package `mischasigtermans/laravel-altitude`: Claude Code agents and commands for the TALL stack, copied into your app by Laravel Boost. That package is abandoned. Altitude's MCP server and the plugins above replace it, and Boost and the packages themselves (Livewire, Flux, Filament, Pest) now ship skills that match the version you use.
+Up to 0.2, this repository was the Composer package `mischasigtermans/laravel-altitude`: Claude Code agents and commands for the TALL stack, copied into your app by Laravel Boost. That package is abandoned, and there is no 1.0 of it: Altitude 1.0 is the MCP server and the plugins above, and Boost and the packages themselves (Livewire, Flux, Filament, Pest) now ship skills that match the version you use.
 
 Tags `v0.1.0` to `v0.2.0` stay installable, so nothing breaks. To move over:
 
