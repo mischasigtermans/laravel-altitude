@@ -9,11 +9,11 @@ This repository is Altitude's plugin marketplace. A server can't refuse a comman
 ## Connect the skills
 
 ```bash
-claude mcp add --transport http altitude https://altitude.laravel.cloud/mcp   # Claude Code
-amp mcp add altitude https://altitude.laravel.cloud/mcp                       # Amp
+claude mcp add --transport http altitude https://altitudemcp.com/connect   # Claude Code
+amp mcp add altitude https://altitudemcp.com/connect                       # Amp
 ```
 
-The first time, your client opens a browser so you can log in. An account is free. [altitude.laravel.cloud](https://altitude.laravel.cloud) lists the skills and says where each client stands.
+The first time, your client opens a browser so you can log in. An account is free. [altitudemcp.com](https://altitudemcp.com) lists the skills and says where each client stands.
 
 ## Install the hooks
 
