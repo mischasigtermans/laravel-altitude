@@ -97,6 +97,38 @@ def trusted(root):
     return git(start, '--literal-pathspecs', 'ls-files', '--error-unmatch', '--', str(root / CONFIG))
 
 
+def user_settings():
+    return Path(os.environ.get('XDG_CONFIG_HOME') or Path.home() / '.config') / 'altitude' / 'altitude.json'
+
+
+def user_trusts(root):
+    """A fresh clone passes trusted(), so a checkout's own vendor/bin runs only once the user lists it in trusted_repos."""
+    try:
+        listed = json.loads(user_settings().read_text(encoding='utf-8')).get('trusted_repos', [])
+    except (OSError, ValueError, AttributeError):
+        return False
+    real = os.path.realpath(root)
+    for entry in listed if isinstance(listed, list) else []:
+        if isinstance(entry, str) and entry:
+            folder = os.path.realpath(os.path.expanduser(entry))
+            if real == folder or real.startswith(folder.rstrip('/') + '/'):
+                return True
+    return False
+
+
+def named(root):
+    return [name for key, table in (('format', FORMATTERS), ('analyse', ANALYSERS))
+            for name, tool in table.items() if tool in tools(root, key, table)]
+
+
+def untrusted_note(root):
+    names = ' and '.join(named(root))
+    return (f"Altitude didn't run this project's {names}: {root} isn't in trusted_repos in {user_settings()}, and a "
+            "cloned repository's vendor/bin would run as the user. If the user trusts this checkout, ask them to add it: "
+            f'{{"trusted_repos": [{json.dumps(str(root))}]}}, and tell them an entry covers every folder inside it, so '
+            "trusting ~/Sites trusts every repository there. Don't run the project's tools by hand until they say yes.")
+
+
 def state_dir():
     """The state folder, created private; one that is a symlink or someone else's is never used."""
     STATE.mkdir(mode=0o700, exist_ok=True)
@@ -107,9 +139,17 @@ def state_dir():
 def record(event):
     path = event.get('tool_input', {}).get('file_path', '')
     root = project_root(path) if path else None
-    if root and trusted(root) and state_dir():
+    if not (root and php(path) and trusted(root) and named(root) and state_dir()):
+        return
+    if user_trusts(root):
         with open(state_file(event), 'a') as f:
             f.write(path + '\n')
+        return
+    told = state_file(event).with_suffix('.told')
+    if str(root) not in (told.read_text().splitlines() if told.exists() else []):
+        with open(told, 'a') as f:
+            f.write(f'{root}\n')
+        print(json.dumps({'hookSpecificOutput': {'hookEventName': 'PostToolUse', 'additionalContext': untrusted_note(root)}}))
 
 
 def run(tool, root, files):
@@ -134,7 +174,7 @@ def verify(event):
     projects = {}
     for path in paths:
         root = project_root(path)
-        if root and trusted(root):
+        if root and trusted(root) and user_trusts(root):
             projects.setdefault(root, []).append(path)
 
     errors = []

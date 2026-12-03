@@ -91,9 +91,12 @@ def readable(text):
     """The command as shlex can read it, quoted the way the shell quotes it.
 
     Outside quotes, each $'...' becomes the plain quoted word bash makes of it, on one line, and a # that starts a
-    word drops the rest of its line: shlex reads neither. Inside quotes both are ordinary characters.
+    word drops the rest of its line: shlex reads neither. Inside quotes both are ordinary characters. A backslash
+    before a newline joins the lines. `...` becomes $(...), and a double quote closes before $(...) or `...` and
+    opens again after it, so the command inside is read as one.
     """
-    kept, quote, index, word_starts = [], None, 0, True
+    # Each open substitution: what closes it, the quote it was opened in, and the parentheses open inside it.
+    kept, quote, index, word_starts, subs = [], None, 0, True, []
     while index < len(text):
         char = text[index]
         ansi = quote is None and ANSI_C.match(text, index)
@@ -102,9 +105,34 @@ def readable(text):
             index, word_starts = ansi.end(), False
             continue
         if char == '\\' and quote != "'":
-            kept.append(text[index:index + 2])
-            index, word_starts = index + 2, False
+            if text[index + 1:index + 2] != '\n':
+                kept.append(text[index:index + 2])
+                word_starts = False
+            index += 2
             continue
+        if char == '`' and quote != "'":
+            if subs and subs[-1][0] == '`' and quote is None:
+                quote = subs.pop()[1]
+                kept.append(')' + (quote or ''))
+            else:
+                kept.append((quote or '') + '$(')
+                subs.append(['`', quote, 0])
+                quote = None
+            index, word_starts = index + 1, quote is None
+            continue
+        if quote == '"' and text.startswith('$(', index):
+            kept.append('"$(')
+            subs.append([')', quote, 0])
+            quote, index, word_starts = None, index + 2, True
+            continue
+        if quote is None and subs and subs[-1][0] == ')' and char in '()':
+            if char == '(' or subs[-1][2]:
+                subs[-1][2] += 1 if char == '(' else -1
+            else:
+                quote = subs.pop()[1]
+                kept.append(')' + quote)
+                index, word_starts = index + 1, False
+                continue
         if quote:
             quote = None if char == quote else quote
         elif char in '\'"':
@@ -576,7 +604,22 @@ def git_violation(args, messages, place, segment, piped):
     return None
 
 
+def sets_hooks_path(name, args, segment):
+    """An assignment before the command, or one export declares, that sets core.hooksPath through git's environment."""
+    words = segment[:len(segment) - len(args) - 1] if name else segment
+    if name in ('export', 'declare', 'typeset', 'readonly', 'local'):
+        words = [*words, *args]
+    for word in words:
+        key, _, value = word.partition('=')
+        if re.fullmatch(r'GIT_CONFIG_KEY_\d+', key) and value.strip().lower() == 'core.hookspath' \
+                or key == 'GIT_CONFIG_PARAMETERS' and 'core.hookspath' in value.lower():
+            return True
+    return False
+
+
 def violation(name, args, messages, place, segment, piped):
+    if sets_hooks_path(name, args, segment):
+        return HOOKS_PATH
     if name == 'git':
         return git_violation(args, messages, place, segment, piped)
     if name in ('sh', 'bash', 'zsh'):
@@ -609,9 +652,9 @@ def signals(name, args):
 
 
 def found_pids(arg, pid_variables):
-    """A kill argument holding PIDs one of those found: a variable set from one, or a backquoted one."""
+    """A kill argument holding PIDs one of those found: a variable set from one."""
     variable = re.fullmatch(r'\$\{?([A-Za-z_]\w*)\}?', arg)
-    return bool(variable and variable.group(1) in pid_variables) or arg.lstrip('`') in ('pgrep', 'pidof', 'lsof') and arg.startswith('`')
+    return bool(variable and variable.group(1) in pid_variables)
 
 
 def check(command, place):

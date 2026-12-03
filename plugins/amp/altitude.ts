@@ -223,12 +223,17 @@ function ansiC(body: string) {
 	return body.replace(/\\(.)/g, (_, char: string) => ({ n: '\n', t: '\t' } as Record<string, string>)[char] ?? char)
 }
 
-/** The command as the word reader can read it: $'...' as a plain quoted word, and comments dropped. */
+/**
+ * The command as the word reader can read it: $'...' as a plain quoted word, comments dropped, a backslash before a
+ * newline joining the lines, and `...` as $(...). A double quote closes before $(...) or `...` and opens again after it.
+ */
 function readable(text: string) {
 	const kept: string[] = []
 	let quoted: string | null = null
 	let index = 0
 	let wordStarts = true
+	// Each open substitution: what closes it, the quote it was opened in, and the parentheses open inside it.
+	const subs: { closer: string; quoted: string | null; depth: number }[] = []
 	while (index < text.length) {
 		const char = text[index]
 		if (quoted === null) {
@@ -242,10 +247,45 @@ function readable(text: string) {
 			}
 		}
 		if (char === '\\' && quoted !== "'") {
-			kept.push(text.slice(index, index + 2))
+			if (text[index + 1] !== '\n') {
+				kept.push(text.slice(index, index + 2))
+				wordStarts = false
+			}
 			index += 2
-			wordStarts = false
 			continue
+		}
+		if (char === '`' && quoted !== "'") {
+			if (subs.length && subs[subs.length - 1].closer === '`' && quoted === null) {
+				quoted = subs.pop()!.quoted
+				kept.push(')' + (quoted ?? ''))
+			} else {
+				kept.push((quoted ?? '') + '$(')
+				subs.push({ closer: '`', quoted, depth: 0 })
+				quoted = null
+			}
+			index++
+			wordStarts = quoted === null
+			continue
+		}
+		if (quoted === '"' && text.startsWith('$(', index)) {
+			kept.push('"$(')
+			subs.push({ closer: ')', quoted, depth: 0 })
+			quoted = null
+			index += 2
+			wordStarts = true
+			continue
+		}
+		const sub = subs[subs.length - 1]
+		if (quoted === null && sub?.closer === ')' && (char === '(' || char === ')')) {
+			if (char === '(' || sub.depth) {
+				sub.depth += char === '(' ? 1 : -1
+			} else {
+				quoted = subs.pop()!.quoted
+				kept.push(')' + quoted)
+				index++
+				wordStarts = false
+				continue
+			}
 		}
 		if (quoted) {
 			if (char === quoted) quoted = null
@@ -710,7 +750,21 @@ function gitViolation(args: string[], messages: Messages, place: Place, segment:
 
 type Found = [string, string[]]
 
+/** An assignment before the command, or one export declares, that sets core.hooksPath through git's environment. */
+function setsHooksPath(name: string, args: string[], segment: string[]) {
+	let words = name ? segment.slice(0, segment.length - args.length - 1) : segment
+	if (['export', 'declare', 'typeset', 'readonly', 'local'].includes(name)) words = [...words, ...args]
+	return words.some((word) => {
+		const at = word.indexOf('=')
+		const key = at < 0 ? word : word.slice(0, at)
+		const value = at < 0 ? '' : word.slice(at + 1)
+		return (/^GIT_CONFIG_KEY_\d+$/.test(key) && value.trim().toLowerCase() === 'core.hookspath')
+			|| (key === 'GIT_CONFIG_PARAMETERS' && value.toLowerCase().includes('core.hookspath'))
+	})
+}
+
 function violation(name: string, args: string[], messages: Messages, place: Place, segment: string[], piped: string | null, account?: string | null): string | Found | null {
+	if (setsHooksPath(name, args, segment)) return HOOKS_PATH
 	if (name === 'git') return gitViolation(args, messages, place, segment, piped, account)
 	if (name === 'sh' || name === 'bash' || name === 'zsh') {
 		const script = shellScript(args)
@@ -740,7 +794,6 @@ function signals(name: string, args: string[]) {
 function foundPids(arg: string, pidVariables: Set<string>) {
 	const variable = /^\$\{?([A-Za-z_]\w*)\}?$/.exec(arg)
 	return Boolean(variable && pidVariables.has(variable[1]))
-		|| (arg.startsWith('`') && ['pgrep', 'pidof', 'lsof'].includes(arg.replace(/^`+/, '')))
 }
 
 /** The first refusal in a command and the words it refuses, following its folder through cd, subshells and pipes. */
@@ -827,6 +880,9 @@ export function editViolation(path: string, prompt: string): string | null {
 	const name = basename(path)
 	if (LINT_CONFIG.test(path) && !prompt.includes(name)) {
 		return `Refused: an edit to \`${path}\`, which is linter or formatter config. Fix the code the check reports instead. If the config itself is wrong, ask the user; once their message names ${name}, the edit goes through.`
+	}
+	if (name.toLowerCase() === 'altitude.json' && !prompt.toLowerCase().includes('altitude.json')) {
+		return `Refused: an edit to \`${path}\`, which holds Altitude's settings: delivery, the labs a review may use, the checkouts the format hook trusts. Ask the user; once their message names ${name}, the edit goes through.`
 	}
 	return null
 }
@@ -1005,12 +1061,54 @@ export function checksFor(path: string): Checks | null {
  */
 export function trusted(checks: Checks, start: string | null) {
 	if (!start) return false
-	const root = normpath(checks.root)
-	start = normpath(start)
+	let root: string
+	try {
+		root = realpathSync(checks.root)
+		start = realpathSync(start)
+	} catch {
+		return false
+	}
 	if (!inside(root, start)) return false
 	if (git(start, 'rev-parse', '--show-toplevel') === null) return root === start
 	// Literal: git would otherwise read *, ? and [...] in a folder name as wildcards that match the tracked config.
 	return git(start, '--literal-pathspecs', 'ls-files', '--error-unmatch', '--', join(root, checks.config)) !== null
+}
+
+/** A fresh clone passes trusted(), so a checkout's own vendor/bin runs only once the user lists it in trusted_repos. */
+function userTrusts(root: string) {
+	const listed = readJSON(join(userConfigFolder(), 'altitude.json'))?.trusted_repos
+	if (!Array.isArray(listed)) return false
+	let real: string
+	try {
+		real = realpathSync(root)
+	} catch {
+		return false
+	}
+	return listed.some((entry) => {
+		if (typeof entry !== 'string' || !entry) return false
+		try {
+			return inside(real, realpathSync(expandHome(entry)).replace(/\/+$/, ''))
+		} catch {
+			return false
+		}
+	})
+}
+
+/** The projects an edit would run tools for if the user trusted them, and what to tell the agent about each. */
+export function untrustedNotes(paths: string[], start: string | null) {
+	const notes = new Map<string, string>()
+	for (const path of paths) {
+		const checks = php(path) ? checksFor(path) : null
+		if (!checks || !trusted(checks, start) || userTrusts(checks.root)) continue
+		const names = [...Object.entries(FORMATTERS), ...Object.entries(ANALYSERS)]
+			.filter(([, tool]) => checks.format.includes(tool) || checks.analyse.includes(tool)).map(([name]) => name)
+		if (!names.length) continue
+		notes.set(checks.root, `Altitude didn't run this project's ${names.join(' and ')}: ${checks.root} isn't in trusted_repos in `
+			+ `${join(userConfigFolder(), 'altitude.json')}, and a cloned repository's vendor/bin would run as the user. If the user `
+			+ `trusts this checkout, ask them to add it: {"trusted_repos": [${JSON.stringify(checks.root)}]}, and tell them an entry covers every folder inside it, `
+			+ "so trusting ~/Sites trusts every repository there. Don't run the project's tools by hand until they say yes.")
+	}
+	return notes
 }
 
 function run(tool: Tool, root: string, files: string[]) {
@@ -1030,7 +1128,7 @@ export function formatFiles(paths: string[], start: string | null) {
 	for (const path of paths) {
 		if (!php(path) || !existsSync(path)) continue
 		const checks = checksFor(path)
-		if (!checks || !trusted(checks, start)) continue
+		if (!checks || !trusted(checks, start) || !userTrusts(checks.root)) continue
 		for (const tool of checks.format) {
 			const before = readFileSync(path, 'utf8')
 			const result = run(tool, checks.root, [path])
@@ -1047,7 +1145,7 @@ export function analyseFiles(paths: string[], start: string | null) {
 		if (!existsSync(path)) continue
 		// Trust is checked again: the project a file belongs to can change between the edit and the end of the turn.
 		const checks = checksFor(path)
-		if (!checks || !trusted(checks, start)) continue
+		if (!checks || !trusted(checks, start) || !userTrusts(checks.root)) continue
 		const project = projects.get(checks.root) ?? { checks, files: [] }
 		project.files.push(path)
 		projects.set(checks.root, project)
@@ -1135,7 +1233,8 @@ export default function (amp: PluginAPI) {
 	const prompts = new Map<string, string>()
 	const shownBar = new Set<string>()
 	const edited = new Map<string, Set<string>>()
-	let account: string | null | undefined
+	const toldUntrusted = new Map<string, Set<string>>()
+	let account: string | null = null
 	const start = () => {
 		const root = amp.system.workspaceRoot
 		return root ? amp.helpers.filePathFromURI(root) : process.env.AMP_WORKING_DIRECTORY ?? null
@@ -1149,7 +1248,8 @@ export default function (amp: PluginAPI) {
 
 	amp.on('agent.start', async (event, ctx) => {
 		const thread = String(event.thread.id)
-		prompts.set(thread, event.message)
+		// The analysis turn this plugin starts quotes PHPStan, which may name phpstan.neon; only the user's own message counts.
+		if (!event.message.startsWith(FORMAT_MARKER)) prompts.set(thread, event.message)
 		// Once per thread, and again after a compaction drops it: the messages are read as the next turn will see them.
 		let seen = false
 		try {
@@ -1165,8 +1265,8 @@ export default function (amp: PluginAPI) {
 		const thread = String(event.thread.id)
 		const shell = amp.helpers.shellCommandFromToolCall(event)
 		if (shell) {
-			if (account === undefined && /\bgit\b[\s\S]*\bpush\b/.test(shell.command)) {
-				account = null
+			// Until a lookup answers, each push asks again: a server that wasn't connected yet may be now.
+			if (account === null && /\bgit\b[\s\S]*\bpush\b/.test(shell.command)) {
 				try {
 					await loadAccount(ctx.tools)
 				} catch {}
@@ -1205,14 +1305,18 @@ export default function (amp: PluginAPI) {
 		for (const path of files) pending.add(path)
 		edited.set(thread, pending)
 		const formatted = formatFiles(files, start())
-		if (!formatted.length) return
-		const note = `Altitude ran the project's Pint on ${formatted.join(', ')} and it reformatted the file. Read it again before the next edit to it.`
+		const told = toldUntrusted.get(thread) ?? new Set<string>()
+		toldUntrusted.set(thread, told)
+		const notes = [...untrustedNotes(files, start())].filter(([root]) => !told.has(root)).map(([root, note]) => (told.add(root), note))
+		if (formatted.length) notes.unshift(`Altitude ran the project's Pint on ${formatted.join(', ')} and it reformatted the file. Read it again before the next edit to it.`)
+		if (!notes.length) return
+		const note = notes.join('\n\n')
 		const output = event.output
 		return {
 			status: 'done',
 			output: typeof output === 'string'
 				? `${output}\n\n${note}`
-				: output && typeof output === 'object' && !Array.isArray(output) ? { ...output, pint: note } : note,
+				: output && typeof output === 'object' && !Array.isArray(output) ? { ...output, altitude: note } : note,
 		}
 	})
 
