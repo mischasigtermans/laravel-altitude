@@ -35,7 +35,7 @@ class AltitudeServiceProvider extends ServiceProvider
     {
         Event::listen(CommandFinished::class, function (CommandFinished $event) {
             if (in_array($event->command, ['boost:install', 'boost:update'])) {
-                $event->output->writeln(self::upgradeNotice($this->app->version()));
+                $event->output->writeln(self::upgradeNotice());
             }
         });
     }
@@ -43,26 +43,17 @@ class AltitudeServiceProvider extends ServiceProvider
     /**
      * @return list<string>
      */
-    public static function upgradeNotice(string $laravelVersion): array
+    public static function upgradeNotice(): array
     {
-        $lines = [
-            '',
-            '  Altitude 1.0 is out: a Claude Code plugin replaces these agents and commands,',
-            '  and Boost now ships the stack skills. A ^0.2 constraint never installs it.',
-        ];
-
-        // 1.0 requires Laravel 12.41.1 or newer, so on an older app the commands alone would end in a Composer error.
-        if (version_compare($laravelVersion, '12.41.1', '<')) {
-            $lines[] = '  Altitude 1.0 needs Laravel 12.41.1 or newer, so upgrade Laravel first. Then:';
-        } else {
-            $lines[] = '  Upgrade with:';
-        }
-
         return [
-            ...$lines,
             '',
-            '    composer require --dev mischasigtermans/laravel-altitude:^1.0',
-            '    php artisan altitude:install',
+            '  Altitude has moved: it is now a hosted MCP server with plugins for Claude Code and Amp,',
+            '  and this package gets no more updates. Remove it with:',
+            '',
+            '    composer remove --dev mischasigtermans/laravel-altitude',
+            '',
+            '  Then connect https://altitude.laravel.cloud/mcp. The agents and commands it synced',
+            '  into .claude/ stay until you delete them.',
             '',
         ];
     }
